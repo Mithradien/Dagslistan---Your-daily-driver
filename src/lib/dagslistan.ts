@@ -128,20 +128,26 @@ function regFromForm(form: string): string {
   return m2 ? normReg(m2[1]!) : "";
 }
 
+/** Filen kunde läsas men gav inga bokningar. Meddelandet visas för användaren. */
+export class CsvFormatError extends Error {}
+
 export function parseBookingsCsv(text: string): Booking[] {
   text = text.replace(/^\uFEFF/, "");
   const first = text.split(/\r?\n/)[0] ?? "";
   const sep = [";", ",", "\t"].sort((a, b) => first.split(b).length - first.split(a).length)[0]!;
   const rows = parseCsvRecords(text, sep);
-  if (!rows.length) return [];
+  if (!rows.length) throw new CsvFormatError("CSV-filen är tom.");
   const headers = rows[0]!.map(normHeader);
   const find = (...keys: string[]) => headers.findIndex((h) => keys.some((k) => h.includes(k)));
   const iFor = find("fornamn", "firstname", "first");
   const iEft = find("efternamn", "lastname", "last");
   const out: Booking[] = [];
+  let harRegFalt = false;
   for (const r of rows) {
     const formIdx = r.findIndex((f) => /reg\.?\s*n(r|ummer)/i.test(f));
     if (formIdx < 0) continue;
+    // En rubrik som "Regnummer" räknas inte som formulärfält.
+    if (r !== rows[0]) harRegFalt = true;
     const form = r[formIdx]!;
     const regnr = regFromForm(form);
     if (!regnr) continue;
@@ -155,6 +161,13 @@ export function parseBookingsCsv(text: string): Booking[] {
     const en = iEft >= 0 ? r[iEft] ?? "" : r[1] ?? "";
     const tel = form.match(/telefon\s*\n?\s*([+\d][\d \-]{5,})/i)?.[1]?.trim() ?? "";
     out.push({ datum, tid, regnr, tjanst: tjanstFromForm(form), kund: `${fn} ${en}`.trim(), telefon: tel });
+  }
+  if (!out.length) {
+    throw new CsvFormatError(
+      harRegFalt
+        ? "Inga bokningar kunde tolkas: inget registreringsnummer hittades efter ”REG nr” i CSV-filen."
+        : "Fel format på CSV-filen: inget formulärfält med ”REG nr” hittades. Välj bokningsexporten från bokningsformuläret.",
+    );
   }
   return out;
 }

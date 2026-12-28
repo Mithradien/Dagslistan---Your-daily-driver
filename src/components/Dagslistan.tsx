@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import {
   type Booking,
+  CsvFormatError,
   formatDateLabel,
   formatReg,
   normReg,
@@ -38,8 +39,11 @@ export function Dagslistan() {
       const ds = [...new Set(list.map((b) => b.datum))].sort();
       const today = new Date().toLocaleDateString("sv-SE");
       setDate(ds.includes(today) ? today : (ds[0] ?? ""));
-    } catch {
-      setError("Kunde inte läsa CSV-filen.");
+    } catch (e) {
+      // Rensa den tidigare listan så att den inte skrivs ut i tron att den nya filen lästes in.
+      setBookings([]);
+      setCsvName("");
+      setError(e instanceof CsvFormatError ? e.message : "Kunde inte läsa CSV-filen.");
     }
   }
 
